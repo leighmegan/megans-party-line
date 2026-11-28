@@ -1,6 +1,6 @@
 {
 // ============ settings: change game numbers here; rules and labels read from this ============
-const CONFIG={version:'8.1',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
+const CONFIG={version:'8.2',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
  times:[60,90,120,0],defaultTime:60,defaultDeck:'c',backup:false,countdown:3,warnAt:10,mixedName:'Mixed',
  sync:true,syncHeardFor:15*60*1000,syncBeat:90*1000,liveWindow:3*60*1000,creditSecondsPerLine:2.2};
 
@@ -117,6 +117,11 @@ function lockPage(){const on=!!document.querySelector(['.modal.on','.splash.on',
 // iOS can still hand a swipe to the page: drop any swipe on a pop-up that isn't inside a sheet that has room to scroll
 document.addEventListener('touchmove',e=>{if(!document.documentElement.classList.contains('locked'))return;const sh=e.target.closest&&e.target.closest('.sheet');
  if(!sh||sh.scrollHeight<=sh.clientHeight+1)e.preventDefault()},{passive:false});
+// share the app's link: the phone's share sheet if there is one, otherwise copy it
+async function shareApp(){const url=new URL('./',location.href).href,data={title:"Megan's Party Line",text:"Play Bite Your Tongue with me on Megan's Party Line:",url};
+ if(navigator.share){try{await navigator.share(data)}catch(e){}return}
+ try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url,6000)}}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-share]'))shareApp()});
 function closeModals(){$$('.modal').forEach(m=>m.classList.remove('on'));if(game&&game.pausedByDialog){game.pausedByDialog=false;resume()}}
 function confirmBox(msg,yes,label='Yes'){$('#cf-p').textContent=msg;$('#cf-yes').textContent=label;$('#cf-yes').onclick=()=>{$('#m-confirm').classList.remove('on');if(game)game.pausedByDialog=false;yes()};openModal('confirm')}
 $('#cf-no').onclick=closeModals;

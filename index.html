@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0D1226">
 <title>Megan's Party Line</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Party Line">
-<link rel="stylesheet" href="styles.css?v=20261127-1627">
+<link rel="stylesheet" href="styles.css?v=20261128-1052">
 </head>
 <body>
 <div class="app">
@@ -17,6 +17,7 @@
   <div class="hero">
     <div class="card mini" aria-hidden="true"><div class="band"><div class="w">Bite Your Tongue</div></div>
       <ul class="list"><li>off-limits</li><li>no peeking</li><li>don't say it</li></ul></div>
+  <button class="share-ic" id="setup-share" data-share aria-label="Share the app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M8 10.5H6.5A1.5 1.5 0 0 0 5 12v7.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <div class="pair"><label class="f">Your name<input type="text" id="setup-name" maxlength="16" autocomplete="off" placeholder="e.g. Megan"></label>
   <label class="f">Code word<span class="codebox"><input type="text" id="setup-code" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. pug42"><span class="badge" id="setup-badge" aria-live="polite"></span></span></label></div>
@@ -115,6 +116,8 @@
     <div class="row"><button class="ghost" id="bk-copy">Copy backup code</button><button class="ghost" id="bk-open">Restore</button></div>
     <textarea id="bk-text" hidden aria-label="Backup code" spellcheck="false"></textarea>
     <button class="primary" id="bk-restore" hidden>Restore from this code</button></div>
+  <div class="group"><b>Share the app</b><button class="ghost" id="set-share" data-share>Share the link</button>
+    <p class="note">Sends the link so someone can add the app to their phone.</p></div>
   <p class="note" id="ver"></p>
 </section>
 
@@ -209,6 +212,6 @@
   <div class="row"><button class="ghost" data-close>Close</button></div>
 </div></div>
 
-<script src="app.js?v=20261127-1627"></script>
+<script src="app.js?v=20261128-1052"></script>
 </body>
 </html>

@@ -407,6 +407,12 @@ async def main():
         # ---------- v6: first screen ----------
         c30, fs = await phone(b)
         check("first screen shows the Taboo card", await fs.is_visible("#s-setup .hero .mini"))
+        await fs.evaluate("window.__shared=[];navigator.share=d=>{window.__shared.push(d);return Promise.resolve()};0")
+        await fs.click("#setup-share"); sh = await fs.evaluate("window.__shared")
+        check("share icon opens the share sheet with the app's link", len(sh) == 1 and sh[0]["url"] == URL.rsplit("/", 1)[0] + "/", str(sh))
+        await fs.evaluate("delete navigator.share; Object.defineProperty(navigator,'share',{value:undefined,configurable:true})"); await fs.click("#setup-share")
+        check("without a share sheet, the link is copied", await fs.evaluate("navigator.clipboard.readText()") == URL.rsplit("/", 1)[0] + "/" and "copied" in await fs.text_content("#toast"))
+        await fs.click("#setup-set"); check("Settings has a Share the link button", await fs.is_visible("#set-share")); await fs.click("#s-set [data-back]")
         check("first screen has Rules and a gear", await fs.is_visible('#s-setup [data-open=rules]') and await fs.is_visible("#setup-set"))
         await fs.fill("#setup-code", "pug42"); check("badge shows while typing the code word", await fs.evaluate("!!document.querySelector('#setup-badge svg')"))
         await fs.click("#setup-set"); check("gear on the first screen opens just sound", await fs.is_visible("#s-set") and await fs.is_hidden("#set-game") and await fs.is_hidden("#set-name") and await fs.is_visible("#s-set [data-field=sound]"))
