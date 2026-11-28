@@ -29,7 +29,7 @@ class H(SimpleHTTPRequestHandler):
         topic = s.path.split("/")[2]; q = queue.Queue(); since = parse_qs(urlparse(s.path).query).get("since", ["all"])[0]; SINCE.append(since); LAST[0] = time.time()
         with lock:
             t = topics.setdefault(topic, {"msgs": [], "subs": []}); old = list(t["msgs"]); t["subs"].append(q)
-        if since.endswith("m") and since[:-1].isdigit(): old = [m for m in old if m["time"] >= time.time() - 60 * int(since[:-1])]
+        if since[-1:] in ("m", "h") and since[:-1].isdigit(): old = [m for m in old if m["time"] >= time.time() - (60 if since[-1] == "m" else 3600) * int(since[:-1])]
         elif since != "all":
             ids = [m["id"] for m in old]; old = old[ids.index(since) + 1:] if since in ids else old
         s.send_response(200); s.send_header("Access-Control-Allow-Origin", "*"); s.send_header("Content-Type", "text/event-stream"); s.end_headers()
@@ -181,10 +181,23 @@ async def main():
         await pick(mom, g1["player"]); await settle()
         check("warns when both are the same player", f"both Player {g1['player']}" in await me.text_content("#h-sync"), await me.text_content("#h-sync"))
         await pick(mom, g2["player"]); check("switching players after playing asks first", getattr(mom, "warned", False))
-        c3, late = await phone(b); await setup(late, "Mom", "pug42"); await settle(); await dismiss(late)
-        await late.click("#to-settings")
-        check("late joiner gets latest round length", await late.get_attribute('#s-setup [data-field=time] button[aria-pressed=true]', "data-v") == "120")
-        await c3.close()
+        # hidden keys: the code word is the players' word; each new game adds a random key the partner's phone picks up in the lobby
+        k1, k2 = (await state(me))["g"].get("key"), (await state(mom))["g"].get("key")
+        check("a new game gets a hidden key, shared by both phones", bool(k1) and len(k1) == 8 and k1 == k2, f"{k1} {k2}")
+        c3, late = await phone(b); await setup(late, "Mo", "pug42"); await settle(); lk = (await state(late))["g"].get("key")
+        check("same code word after the pair connected: a separate game", lk and lk != k1 and await late.is_disabled("#start"), lk)
+        c3b, late2 = await phone(b); await setup(late2, "Lu", "pug42"); await settle(); g3, g4 = (await state(late))["g"], (await state(late2))["g"]
+        check("two other people using the same code word pair with each other", g3.get("key") == g4.get("key") != k1 and g3.get("partnerDevice") and g4.get("partnerDevice") and "Lu" in await late.text_content("#h-game"), f"{g3.get('key')} {g4.get('key')}")
+        check("the first pair isn't disturbed", "Synced with Mom" in await me.text_content("#h-sync") and (await state(me))["g"]["key"] == k1, await me.text_content("#h-sync"))
+        allerr += late.errs + late2.errs; await c3.close(); await c3b.close()
+        # games made before hidden keys keep their old channel
+        c3c, o1 = await phone(b); c3d, o2 = await phone(b)
+        for ph, nm in ((o1, "Ola"), (o2, "Tim")):
+            await ph.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('mt:v3'));const id='old'+Math.random().toString(36).slice(2);s.games[id]={id,partner:'',session:{sid:'s1',rounds:[]},player:null,code:'oldword',deck:'c',time:60,cpr:5,seen:[],cycle:0,rnd:'x',created:1,last:1};localStorage.setItem('mt:v3',JSON.stringify(s))})()")
+            await ph.reload(); await ph.wait_for_selector("#s-setup.on"); await setup(ph, nm, "oldword")
+        await settle(); go1, go2 = (await state(o1))["g"], (await state(o2))["g"]
+        check("an older game with no hidden key still connects", not go1.get("key") and not go2.get("key") and go1.get("partnerDevice") and "Tim" in await o1.text_content("#h-game"), f"{go1.get('key')} {go1.get('partnerDevice')} {await o1.text_content('#h-game')} {go1.get('partner')}")
+        allerr += o1.errs + o2.errs; await c3c.close(); await c3d.close()
         c4, other = await phone(b); await setup(other, "Stranger", "different"); await settle()
         check("different code word doesn't connect", await other.is_disabled("#start") and (await state(other))["g"]["player"] is None)
         allerr += other.errs; await c4.close()

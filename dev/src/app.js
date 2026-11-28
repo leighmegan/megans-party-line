@@ -1,6 +1,6 @@
 {
 // ============ settings: change game numbers here; rules and labels read from this ============
-const CONFIG={version:'8.2',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
+const CONFIG={version:'8.3',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
  times:[60,90,120,0],defaultTime:60,defaultDeck:'c',backup:false,countdown:3,warnAt:10,mixedName:'Mixed',
  sync:true,syncHeardFor:15*60*1000,syncBeat:90*1000,liveWindow:3*60*1000,creditSecondsPerLine:2.2};
 
@@ -206,7 +206,7 @@ const otherGames=()=>Object.values(S.games).sort((a,b)=>(b.last||b.created)-(a.l
 const HOME_KEYS=['deck','time','cpr','mode'];
 const homeVals=g=>({deck:g.deck,time:g.time,cpr:g.cpr||CONFIG.defaultCards,mode:g.mode||'fun'});
 function loadHome(){closeModals();if(!G()){startSetup();return}drafting=false;const g=G();
- $('#setup-name').value=myName(g);$('#setup-code').value=g.code||'';$('#setup-gname').value=g.title||'';// Just for fun is the default each time; Keep score stays only while a match is on or an invite is out
+ {const typed=clean($('#setup-name').value);$('#setup-name').value=(g.playAs||S.name)||typed}$('#setup-code').value=g.code||'';$('#setup-gname').value=g.title||'';// Just for fun is the default each time; Keep score stays only while a match is on or an invite is out
  if(!matchOn(g)&&!(g.match&&g.match.status==='invite')&&!g.wantMatch)g.mode='fun';
  mdraft=matchOn(g)?cfgOf(g.match):Object.assign({},SCORE.defaults);/* Keep score options open on the defaults each time */if(!g.mode)g.mode='fun';
  draft=Object.assign(homeVals(g),{base:homeVals(g)});show('setup')}
@@ -238,7 +238,7 @@ $('#setup-go').onclick=()=>{dropUndo();const name=clean($('#setup-name').value),
  if(!S.name&&!/\bteam\b/i.test(name))S.name=name;
  let g=homeGame();
  if(!g&&savedFor(code)){g=savedFor(code);useGame(g.id);drafting=false}   // same code word as a saved game: reopen it
- if(!g){g=newGame({deck:draft.deck,time:draft.time,cpr:draft.cpr,code,last:Date.now(),timeT:draft.timeChosen?Date.now():0,playAs:name===S.name?null:name});
+ if(!g){g=newGame({deck:draft.deck,time:draft.time,cpr:draft.cpr,code,key:newKey(),keyAt:Date.now(),last:Date.now(),timeT:draft.timeChosen?Date.now():0,playAs:name===S.name?null:name});
   g.mode=draft.mode;if(title){g.title=title;g.titleT=Date.now()}S.games[g.id]=g;S.defaults={deck:g.deck,time:g.time};useGame(g.id)}
  else{const d=draft&&draft.base?draft:homeVals(g),switching=d.deck!==g.deck&&sess(g).rounds.length;
   const saveRest=()=>{g.playAs=name===S.name?null:name;if((g.title||'')!==title){g.title=title||null;g.titleT=Date.now()}
@@ -304,10 +304,10 @@ const toB64=u8=>{let s='';u8.forEach(b=>s+=String.fromCharCode(b));return btoa(s
 const fromB64=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 function packIds(ids){const max=Math.max(0,...ids),u8=new Uint8Array((max>>3)+1);ids.forEach(i=>u8[i>>3]|=1<<(i&7));return toB64(u8)}
 function unpackIds(b){const u8=fromB64(b),out=[];u8.forEach((v,i)=>{for(let k=0;k<8;k++)if(v&1<<k)out.push(i*8+k)});return out}
-function makeBackup(){const data={v:1,n:S.name,so:S.sound,c:S.current,d:S.defaults,g:Object.values(S.games).map(g=>({i:g.id,p:g.partner,pa:g.playAs,pl:g.player,co:g.code,de:g.deck,t:g.time,cy:g.cycle,r:g.rnd,cr:g.created,l:g.last,s:packIds(g.seen)}))};
+function makeBackup(){const data={v:1,n:S.name,so:S.sound,c:S.current,d:S.defaults,g:Object.values(S.games).map(g=>({i:g.id,p:g.partner,pa:g.playAs,pl:g.player,co:g.code,k:g.key||undefined,ka:g.keyAt||undefined,de:g.deck,t:g.time,cy:g.cycle,r:g.rnd,cr:g.created,l:g.last,s:packIds(g.seen)}))};
  return'MTB1.'+btoa(unescape(encodeURIComponent(JSON.stringify(data))))}
 function readBackup(code){const raw=String(code).trim();if(!raw.startsWith('MTB1.'))throw 0;const d=JSON.parse(decodeURIComponent(escape(atob(raw.slice(5)))));
- const games={};d.g.forEach(x=>{games[x.i]=newGame({id:x.i,partner:x.p,playAs:x.pa||null,player:x.pl,code:x.co,deck:x.de,time:x.t,cycle:x.cy,rnd:x.r,created:x.cr,last:x.l,seen:unpackIds(x.s)})});
+ const games={};d.g.forEach(x=>{games[x.i]=newGame({id:x.i,partner:x.p,playAs:x.pa||null,player:x.pl,code:x.co,key:x.k||null,keyAt:x.ka||0,deck:x.de,time:x.t,cycle:x.cy,rnd:x.r,created:x.cr,last:x.l,seen:unpackIds(x.s)})});
  return{name:d.n||'',sound:d.so||'on',current:games[d.c]?d.c:Object.keys(games)[0]||null,games,defaults:d.d||{player:'1',deck:'c',time:CONFIG.defaultTime}}}
 $('#bk-copy').onclick=async()=>{const code=makeBackup(),box=$('#bk-text');
  try{await navigator.clipboard.writeText(code);toast('Backup code copied. Paste it somewhere safe.')}
@@ -457,7 +457,26 @@ const peerNow=()=>{const now=Date.now(),g=G();return Object.entries(heard).filte
 const connected=()=>peerNow().length>0;
 const theyPlayed=(g=G())=>sess(g).rounds.some(r=>r.who==='them');
 const isSolo=(g=G())=>!connected()&&!theyPlayed(g);   // one rule for "playing alone", used everywhere
-function syncStart(){if(!CONFIG.sync)return;const g=G(),t=g&&g.code?topicFor(g.code):null;if(t===syncTopic){send('hi');return}
+// A new game adds a hidden random key to the code word, so two groups who pick the same word never share a game.
+// The partner's phone only knows the word, so phones meet in a lobby for that word: every phone not yet paired posts its key there,
+// and all of them switch to the oldest key still waiting. Games made before v8.3 have no key and keep their old channel.
+const newKey=()=>{const a=new Uint8Array(8);crypto.getRandomValues(a);return [...a].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('')};
+const gameTopic=g=>g&&g.code?topicFor(g.key?g.code+'|'+g.key:g.code):null,lobbyTopic=g=>topicFor('lobby|'+g.code);
+let lobby=null,lobbyT=null,offers={},taken=new Set(),lobbyReplay=true;
+function lobbyNeeded(g=G()){return !!(CONFIG.sync&&g&&g.code&&g.key&&!g.partnerDevice)}
+function lobbySend(type,g=G()){if(!lobbyT)return;fetch(SYNC_URL+lobbyT,{method:'POST',body:JSON.stringify({v:3,type,d:S.device,n:myName(g),key:g.key,at:g.keyAt||g.created})}).catch(()=>{})}
+function lobbyStop(){if(lobby){lobby.close();lobby=null}lobbyT=null;offers={};taken=new Set()}
+function lobbyStart(){const g=G();if(!lobbyNeeded(g)){if(lobby&&g&&g.key&&g.partnerDevice&&lobbyT===lobbyTopic(g))lobbySend('paired',g);lobbyStop();return}
+ const t=lobbyTopic(g);if(t===lobbyT&&lobby&&lobby.readyState!==2){lobbySend('offer',g);return}
+ lobbyStop();lobbyT=t;lobbyReplay=true;
+ try{lobby=new EventSource(SYNC_URL+t+'/sse?since=12h');   // offers older than 12 hours are ignored
+  lobby.onmessage=e=>{try{const m=JSON.parse(JSON.parse(e.data).message);if(!m||m.v!==3||!m.key)return;
+   if(m.type==='paired')taken.add(m.key);else if(m.type==='offer'&&m.d!==S.device&&typeof m.at==='number')offers[m.d]=m;if(!lobbyReplay)lobbyPick()}catch(_){}};
+  lobby.onopen=()=>{setTimeout(()=>{lobbyReplay=false;lobbyPick();lobbySend('offer',G())},REPLAY)}}catch(e){lobby=null}}
+function lobbyPick(){const g=G();if(!lobbyNeeded(g))return;
+ const mine={key:g.key,at:g.keyAt||g.created,d:S.device},best=Object.values(offers).filter(o=>!taken.has(o.key)).concat([mine]).sort((a,b)=>a.at-b.at||(a.d<b.d?-1:1))[0];
+ if(best.key!==g.key){g.key=best.key;g.keyAt=best.at;save();syncStart()}}
+function syncStart(){if(!CONFIG.sync)return;const g=G(),t=gameTopic(g);lobbyStart();if(t===syncTopic){send('hi');return}
  syncStop();syncTopic=t;if(!t){renderSync();return}
  // fetch only what we haven't seen: since the last message id, or the last 10 minutes
  // while catching up, keep only each phone's newest message: it carries that phone's whole game state
@@ -470,8 +489,8 @@ function syncStart(){if(!CONFIG.sync)return;const g=G(),t=g&&g.code?topicFor(g.c
    buf.forEach(m=>{if(m.st&&ended.has(m.st.sid)&&m.type!=='over')m=Object.assign({},m,{st:{}});try{receive(m)}catch(_){}});replayBuf={};
    replaying=false;save();if(plive)paintSplash();queueRender()},REPLAY);send('hi');renderSync()};
   es.onerror=()=>renderSync()}catch(e){es=null}
- clearInterval(beat);beat=setInterval(()=>{if(document.visibilityState==='visible')send('hi');renderSync();renderTurn()},CONFIG.syncBeat);renderSync()}
-function syncStop(){if(es){es.close();es=null}syncTopic=null;heard={};plive=null;hideSplash();clearInterval(beat)}
+ clearInterval(beat);beat=setInterval(()=>{if(document.visibilityState==='visible'){send('hi');if(lobbyNeeded())lobbyStart()}renderSync();renderTurn()},CONFIG.syncBeat);renderSync()}
+function syncStop(){if(es){es.close();es=null}if(!lobbyNeeded())lobbyStop();syncTopic=null;heard={};plive=null;hideSplash();clearInterval(beat)}
 const announce=()=>send('hi');
 function myState(){const g=G(),se=sess(g),mine=se.rounds.filter(r=>r.who==='me'),last=mine.slice(-1)[0];
  return{sid:se.sid,prev:se.prev||null,n:se.rounds.length,rs:mine.map(r=>r.m?[r.rid,r.c,r.s,r.x,r.n,r.dur,r.deck,r.m,r.pts,r.st,r.net,r.adj||0]:[r.rid,r.c,r.s,r.x,r.n,r.dur,r.deck]),fin:se.final?se.final.target:null,
@@ -515,7 +534,7 @@ function receive(m){const g=G();if(!g||!m||m.v!==3||m.d===S.device||typeof m.at!
  let changed=false;const theirs=heard[m.d].player;
  // players are picked on first contact: a phone that already has a player keeps it; otherwise the lower phone id is Player 1
  if(!g.player&&Date.now()-heard[m.d].seenAt<LIVE_WINDOW){clearTimeout(assignTimer);assignTimer=setTimeout(()=>assign(m.d),200)}
- if(g.player&&!g.partnerDevice&&theirs&&theirs!==g.player){g.partnerDevice=m.d;changed=true}
+ if(g.player&&!g.partnerDevice&&theirs&&theirs!==g.player){g.partnerDevice=m.d;changed=true;setTimeout(lobbyStart,0)}
  const nm=clean(m.n);if(nm&&nm!==g.partner&&m.at>(g.partnerT||0)){g.partner=nm;g.partnerT=m.at;changed=true}
  if((m.gt||0)>(g.titleT||0)){g.title=m.gn||null;g.titleT=m.gt;changed=true;if(!replaying&&m.gn)toast(cap(nm||partner())+' named this game "'+m.gn+'"');
   if(screen==='setup'&&!drafting&&document.activeElement!==$('#setup-gname'))$('#setup-gname').value=g.title||''}
@@ -539,7 +558,7 @@ function receive(m){const g=G();if(!g||!m||m.v!==3||m.d===S.device||typeof m.at!
  if(m.ver&&m.ver>CONFIG.build)showUpdate();
  queueRender()}
 function assign(dev){const g=G(),h=heard[dev];if(!g||g.player||!h)return;
- g.player=h.player?other(h.player):(S.device<dev?'1':'2');g.partnerDevice=dev;seen=new Set(g.seen);save();send('hi');render();
+ g.player=h.player?other(h.player):(S.device<dev?'1':'2');g.partnerDevice=dev;seen=new Set(g.seen);save();send('hi');render();lobbyStart();
  toast('You\'re Player '+g.player+'. '+cap(h.name||partner())+' is Player '+other(g.player)+'.')}
 function showUpdate(){if($('#upd'))return;const b=document.createElement('button');b.id='upd';b.className='primary';b.textContent='Update available. Tap to reload';
  b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:60;min-height:48px';b.onclick=()=>location.reload();document.body.appendChild(b)}
