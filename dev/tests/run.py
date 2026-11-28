@@ -402,7 +402,7 @@ async def main():
         await solo.click("#gs-del"); await solo.click("#cf-yes"); await solo.wait_for_timeout(150)
         check("deleting another game keeps you in yours", len((await state(solo))["s"]["games"]) == 1 and await solo.is_visible("#s-setup") and await solo.input_value("#setup-code") == "second-code")
         await dismiss(solo); await solo.click("#to-settings")
-        check("backup buttons are hidden for now", await solo.is_hidden("#bk-copy")); await solo.click("#s-set [data-back]")
+        check("Settings has Save backup and Restore", await solo.is_visible("#bk-save") and await solo.is_visible("#bk-open")); await solo.click("#s-set [data-back]")
         await dismiss(solo); await solo.click("#to-settings"); await solo.click("#del-game"); await solo.click("#cf-yes"); await solo.wait_for_timeout(200)
         check("deleting current game opens a brand-new game", await solo.is_visible("#s-setup"))
         allerr += solo.errs; await c7.close()
@@ -624,6 +624,45 @@ async def main():
                 if scr == "settings": await dismiss(pg); await pg.click("#to-settings")
                 check(f"{name} {scr}: no sideways scroll", await pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0)
             allerr += pg.errs; await ctx.close()
+        # ---------- backup file, monthly reminder, rejoin on a new phone ----------
+        cp_, pp = await phone(b); cd1, d1 = await phone(b)
+        await setup(pp, "Pat", "rejoin1"); await setup(d1, "Dee", "rejoin1"); await settle()
+        await play(d1, n=2); await d1.click("#sum-done"); await settle()
+        await d1.evaluate("window.__files=[];navigator.canShare=()=>true;navigator.share=async d=>{window.__files.push(await d.files[0].text())};0")
+        await dismiss(d1); await d1.click("#to-settings"); await d1.click("#bk-save"); await d1.wait_for_timeout(200)
+        files = await d1.evaluate("window.__files"); bk = json.loads(files[0]) if files else {}
+        check("Save backup makes a file with every game", bk.get("app") == "party-line" and len(bk["data"]["games"]) == len((await state(d1))["s"]["games"]), str(files)[:200])
+        check("Settings shows the last backup date", "Last backup" in await d1.text_content("#bk-note")); await d1.click("#s-set [data-back]")
+        cr, rs = await phone(b); await rs.click("#setup-set")
+        await rs.set_input_files("#bk-file", files=[{"name": "party-line-backup.json", "mimeType": "application/json", "buffer": files[0].encode()}])
+        await rs.click("#cf-yes"); await rs.wait_for_timeout(1300); await rs.wait_for_selector("#s-setup.on")
+        r_s, d_s = (await state(rs))["s"], (await state(d1))["s"]
+        check("Restore brings back every game, the rounds and the phone id", r_s["device"] == d_s["device"] and set(r_s["games"]) == set(d_s["games"]) and len(r_s["games"][d_s["current"]]["session"]["rounds"]) == len(d_s["games"][d_s["current"]]["session"]["rounds"]))
+        allerr += rs.errs; await cr.close()
+        # reminder: two games, the oldest a week old, no backup yet
+        cn, nu = await phone(b)
+        await nu.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('mt:v3'));const old=Date.now()-8*864e5;for(const id of ['n1','n2'])s.games[id]={id,partner:'Al',session:{sid:'s'+id,rounds:[]},player:'1',code:'nudge'+id,deck:'c',time:60,cpr:5,seen:[],cycle:0,rnd:'x',created:old,last:old};localStorage.setItem('mt:v3',JSON.stringify(s))})()")
+        await nu.reload(); await nu.wait_for_timeout(1800); check("a month without a backup: the app offers one", await nu.is_visible("#m-bkask"))
+        await nu.click("#ba-later"); await nu.reload(); await nu.wait_for_timeout(1800); check("Not now waits a month before asking again", not await nu.is_visible("#m-bkask"))
+        allerr += nu.errs; await cn.close()
+        # Dee gets a new phone: same code word and name; Pat lets her back in
+        src = open(os.path.join(SITE, "app.js")).read(); hsrc = src[src.index("function hash("):src.index("function rng(")]
+        PK = hsrc + "const pk=(code,a,b)=>'g'+hash(code+'|'+[a,b].sort().join('|')).toString(36);"
+        await pp.evaluate("(()=>{" + PK + "const s=JSON.parse(localStorage.getItem('mt:v3')),g=s.games[s.current];s.hist=s.hist||[];s.hist.push({id:'brag1',k:pk(g.code,s.device,g.partnerDevice),t:'h2h',w:'target',at:Date.now(),me:'Pat',them:'Dee',r:'w',mp:21,tp:9,mr:2,tr:2,mpf:0,tpf:0,mx:0,tx:0,mc:0,tc:0});localStorage.setItem('mt:v3',JSON.stringify(s))})()")
+        await pp.reload(); await pp.wait_for_selector("#s-setup.on"); await pp.fill("#setup-code", "rejoin1"); await pp.dispatch_event("#setup-code", "change"); await pp.wait_for_timeout(150); await game_screen(pp); await settle()
+        cd2, d2 = await phone(b); await setup(d2, "Dee", "rejoin1"); await settle(); await pp.wait_for_selector("#m-confirm.on", timeout=5000)
+        check("partner's phone asks to let her back in", "new phone" in await pp.text_content("#cf-p"), await pp.text_content("#cf-p"))
+        await pp.click("#cf-yes"); await settle(); await settle()
+        g_p, g_d2, s_d2 = (await state(pp))["g"], (await state(d2))["g"], (await state(d2))["s"]
+        check("rejoin: the new phone is back in the same game", g_d2.get("partnerDevice") == (await state(pp))["s"]["device"] and g_p["partnerDevice"] == s_d2["device"] and g_d2["session"]["sid"] == g_p["session"]["sid"], f"{g_d2.get('partnerDevice')} {g_d2['session']['sid']} {g_p['session']['sid']}")
+        check("rejoin: her rounds come back as hers", sum(r["who"] == "me" for r in g_d2["session"]["rounds"]) == sum(r["who"] == "them" for r in g_p["session"]["rounds"]) > 0, str([r["who"] for r in g_d2["session"]["rounds"]]))
+        check("rejoin: players stay opposite", {g_p["player"], g_d2["player"]} == {"1", "2"} and "Synced with Pat" in await d2.text_content("#h-sync"), await d2.text_content("#h-sync"))
+        h_d2 = (await state(d2))["s"].get("hist", [])
+        check("rejoin: Bragging Rights come back too", any(e["id"] == "brag1" and e["r"] == "l" for e in h_d2), str(h_d2)[:200])
+        cd3, d3 = await phone(b); await setup(d3, "Dee", "rejoin1"); await settle(); await pp.wait_for_selector("#m-confirm.on", timeout=5000); await pp.click("#cf-no")
+        check("saying no remembers that phone", (await state(d3))["s"]["device"] in (await state(pp))["g"].get("noRejoin", []))
+        allerr += pp.errs + d1.errs + d2.errs + d3.errs
+        for c in (cp_, cd1, cd2, cd3): await c.close()
         # ---------- pop-ups pin the page behind them ----------
         ctx, pg = await phone(b, vp={"width": 360, "height": 560}); await pg.evaluate("scrollTo(0,60)")
         await pg.evaluate("document.querySelector('#s-setup [data-open=rules]').click()"); await pg.wait_for_timeout(100)

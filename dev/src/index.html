@@ -39,9 +39,6 @@
   <div style="flex:1"></div>
   <p class="note dirty" id="home-dirty" hidden>Changes save when you tap Let's play.</p>
   <div class="go-row"><button class="primary" id="setup-go">Let's play</button><button class="ghost" id="home-undo" hidden>Undo</button></div>
-  <div data-backup><button class="ghost" id="setup-bk">Restore from a backup code</button>
-  <textarea id="setup-bk-text" hidden aria-label="Backup code" spellcheck="false" placeholder="Paste your backup code here"></textarea>
-  <button class="primary" id="setup-bk-go" hidden>Restore</button></div>
 </section>
 
 <!-- GAME: everything for playing rounds -->
@@ -112,10 +109,10 @@
   <label class="f">Your usual name<input type="text" id="set-name" maxlength="16" autocomplete="off"></label>
   <div class="group"><b>Sound</b><div class="seg" data-field="sound" data-scope="all"></div>
     <p class="note">iPhones may mute sounds during a call.</p></div>
-  <div class="group" data-backup><b>Backup</b>
-    <div class="row"><button class="ghost" id="bk-copy">Copy backup code</button><button class="ghost" id="bk-open">Restore</button></div>
-    <textarea id="bk-text" hidden aria-label="Backup code" spellcheck="false"></textarea>
-    <button class="primary" id="bk-restore" hidden>Restore from this code</button></div>
+  <div class="group"><b>Backup</b>
+    <div class="row"><button class="ghost" id="bk-save">Save backup</button><button class="ghost" id="bk-open">Restore</button></div>
+    <input type="file" id="bk-file" accept="application/json,.json" hidden>
+    <p class="note" id="bk-note">Saves every game, score and Bragging Rights record as a small file. Keep it in Files or iCloud.</p></div>
   <div class="group"><b>Share the app</b><button class="ghost" id="set-share" data-share>Share the link</button>
     <p class="note">Sends the link so someone can add the app to their phone.</p></div>
   <p class="note" id="ver"></p>
@@ -207,6 +204,9 @@
   <div class="col"><button class="primary" id="me-more">Play one more round</button><button class="ghost" id="me-drop">Don't count the last round</button><button class="ghost" id="me-now">End now</button><button class="ghost" data-close>Keep playing</button></div>
 </div></div>
 
+<div class="modal" id="m-bkask" role="dialog" aria-modal="true" aria-labelledby="ba-h"><div class="sheet">
+  <h2 id="ba-h">Save a backup?</h2><p>A backup keeps your games, scores and Bragging Rights safe if you lose your phone or delete the app.</p>
+  <div class="row"><button class="ghost" id="ba-later" data-close>Not now</button><button class="primary" id="ba-save">Save backup</button></div></div></div>
 <div class="modal" id="m-merge" role="dialog" aria-modal="true" aria-labelledby="mg-h"><div class="sheet">
   <h2 id="mg-h">Merge with an old record</h2><p>Pick an old record to add to this one. You can undo it later.</p><ul class="games" id="mg-list"></ul>
   <div class="row"><button class="ghost" data-close>Close</button></div>

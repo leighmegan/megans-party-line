@@ -1,7 +1,7 @@
 {
 // ============ settings: change game numbers here; rules and labels read from this ============
-const CONFIG={version:'8.5',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
- times:[60,90,120,0],defaultTime:60,defaultDeck:'c',backup:false,countdown:3,warnAt:10,mixedName:'Mixed',
+const CONFIG={version:'8.6',build:'__BUILD__',batch:10,cardOpts:[5,10,15,20],defaultCards:5,skips:3,
+ times:[60,90,120,0],defaultTime:60,defaultDeck:'c',countdown:3,warnAt:10,mixedName:'Mixed',
  sync:true,syncHeardFor:15*60*1000,syncBeat:90*1000,liveWindow:3*60*1000,creditSecondsPerLine:2.2};
 
 // ============ helpers ============
@@ -123,7 +123,7 @@ async function shareApp(){const url=new URL('./',location.href).href,data={title
  try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url,6000)}}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-share]'))shareApp()});
 function closeModals(){$$('.modal').forEach(m=>m.classList.remove('on'));if(game&&game.pausedByDialog){game.pausedByDialog=false;resume()}}
-function confirmBox(msg,yes,label='Yes'){$('#cf-p').textContent=msg;$('#cf-yes').textContent=label;$('#cf-yes').onclick=()=>{$('#m-confirm').classList.remove('on');if(game)game.pausedByDialog=false;yes()};openModal('confirm')}
+function confirmBox(msg,yes,label='Yes',no=null){$('#cf-no').onclick=()=>{closeModals();if(no)no()};$('#cf-p').textContent=msg;$('#cf-yes').textContent=label;$('#cf-yes').onclick=()=>{$('#m-confirm').classList.remove('on');if(game)game.pausedByDialog=false;yes()};openModal('confirm')}
 $('#cf-no').onclick=closeModals;
 
 // segmented controls are built from data: scope says where the value lives
@@ -180,7 +180,7 @@ function badgeFor(code){if(!code)return'';const h=hash('badge|'+code),sk=Object.
 function render(){const g=G();if(!drafting&&g&&draft&&draft.base)followGame(g);
  // Home's deck, round length and mode edit the current game, or the new-game draft
  renderSegs();
- $$('[data-backup]').forEach(el=>el.hidden=!CONFIG.backup);
+ renderBackup();
  if(screen==='home'&&g){$('#h-game').textContent=g.title?g.title+' · with '+partner():'Game with '+partner();$('#h-badge').innerHTML=badgeFor(g.code);
   $('#h-deckname').textContent=deckName(g.deck);$('#h-time').textContent=g.time?timeLabel(g.time)+' rounds':'No timer';
   $('#h-left').textContent=g.player&&loaded?unseenCount()+' of '+pool().length+' left':'cards: picking a player…';
@@ -299,26 +299,27 @@ $('#set-playas').addEventListener('change',e=>{const v=clean(e.target.value);G()
 $('#reset-seen').onclick=()=>{const g=G(),was=[...seen],cyc=g.cycle;seen.clear();g.cycle++;saveSeen();render();
  offerUndo('Played cards reset',()=>{if(G()!==g)return;seen.clear();was.forEach(x=>seen.add(x));g.cycle=cyc;saveSeen();render();toast('Played cards are back')},'reset')};
 
-// ============ backup: all games as one short code (played cards packed as bits) ============
-const toB64=u8=>{let s='';u8.forEach(b=>s+=String.fromCharCode(b));return btoa(s)};
-const fromB64=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
-function packIds(ids){const max=Math.max(0,...ids),u8=new Uint8Array((max>>3)+1);ids.forEach(i=>u8[i>>3]|=1<<(i&7));return toB64(u8)}
-function unpackIds(b){const u8=fromB64(b),out=[];u8.forEach((v,i)=>{for(let k=0;k<8;k++)if(v&1<<k)out.push(i*8+k)});return out}
-function makeBackup(){const data={v:1,n:S.name,so:S.sound,c:S.current,d:S.defaults,g:Object.values(S.games).map(g=>({i:g.id,p:g.partner,pa:g.playAs,pl:g.player,co:g.code,k:g.key||undefined,ka:g.keyAt||undefined,de:g.deck,t:g.time,cy:g.cycle,r:g.rnd,cr:g.created,l:g.last,s:packIds(g.seen)}))};
- return'MTB1.'+btoa(unescape(encodeURIComponent(JSON.stringify(data))))}
-function readBackup(code){const raw=String(code).trim();if(!raw.startsWith('MTB1.'))throw 0;const d=JSON.parse(decodeURIComponent(escape(atob(raw.slice(5)))));
- const games={};d.g.forEach(x=>{games[x.i]=newGame({id:x.i,partner:x.p,playAs:x.pa||null,player:x.pl,code:x.co,key:x.k||null,keyAt:x.ka||0,deck:x.de,time:x.t,cycle:x.cy,rnd:x.r,created:x.cr,last:x.l,seen:unpackIds(x.s)})});
- return{name:d.n||'',sound:d.so||'on',current:games[d.c]?d.c:Object.keys(games)[0]||null,games,defaults:d.d||{player:'1',deck:'c',time:CONFIG.defaultTime}}}
-$('#bk-copy').onclick=async()=>{const code=makeBackup(),box=$('#bk-text');
- try{await navigator.clipboard.writeText(code);toast('Backup code copied. Paste it somewhere safe.')}
- catch(e){box.hidden=false;box.value=code;box.focus();box.select();$('#bk-restore').hidden=true;toast('Copy the code from the box below')}};
-$('#bk-open').onclick=()=>{const box=$('#bk-text');box.hidden=false;box.value='';box.placeholder='Paste your backup code here';$('#bk-restore').hidden=false;box.focus()};
-function restoreFrom(text){let next;try{next=readBackup(text)}catch(e){toast('That code didn\'t work. Check you copied all of it.');return}
- const n=Object.keys(next.games).length;confirmBox('Replace the saved games on this phone with the '+plural(n,'game')+' in this backup?',()=>{
-  next.device=S.device;S=next;save();useGame(S.current);['#bk-text','#bk-restore','#setup-bk-text','#setup-bk-go'].forEach(q=>$(q).hidden=true);if(G())show('home');else startSetup();toast('Restored '+plural(n,'game'))},'Restore')}
-$('#bk-restore').onclick=()=>restoreFrom($('#bk-text').value);
-$('#setup-bk').onclick=()=>{$('#setup-bk-text').hidden=false;$('#setup-bk-go').hidden=false;$('#setup-bk-text').focus()};
-$('#setup-bk-go').onclick=()=>restoreFrom($('#setup-bk-text').value);
+// ============ backup ============
+// The backup is the whole saved state as a small file, phone id included, so partners' phones keep recognizing you after a restore.
+const BK_DAYS=30,DAY=864e5;
+function backupBlob(){return new Blob([JSON.stringify({app:'party-line',v:1,at:Date.now(),data:S})],{type:'application/json'})}
+async function saveBackup(){const name='party-line-backup-'+new Date().toISOString().slice(0,10)+'.json',blob=backupBlob(),done=()=>{S.bkAt=Date.now();save();renderBackup()};
+ if(downloads){try{await downloads.save({filename:name,data:blob});done();toast('Backup saved')}catch(e){toast(e&&e.code==='declined'?'Not saved':'Saving isn\'t available here.')}return}
+ try{const f=new File([blob],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Party Line backup'});done();return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);done();toast('Backup saved to downloads')}
+ catch(e){toast('Saving isn\'t available here.')}}
+function readBackup(text){const o=JSON.parse(text);if(!o||o.app!=='party-line'||!o.data||typeof o.data.games!=='object')throw 0;return o}
+function restoreFrom(text){let o;try{o=readBackup(text)}catch(e){toast('That file isn\'t a Party Line backup.');return}
+ const next=o.data,n=Object.keys(next.games).length,when=new Date(o.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+ confirmBox('Replace everything on this phone with the backup from '+when+' ('+plural(n,'game')+')?',()=>{
+  if(!next.device)next.device=S.device;next.bkAt=Date.now();S=next;save();toast('Restored '+plural(n,'game'));setTimeout(()=>location.reload(),900)},'Restore')}
+function renderBackup(){const el=$('#bk-note');if(!el)return;el.textContent=S.bkAt?'Last backup: '+new Date(S.bkAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'. Saves every game, score and Bragging Rights record as a small file.':'Saves every game, score and Bragging Rights record as a small file. Keep it in Files or iCloud.'}
+$('#bk-save').onclick=saveBackup;$('#ba-save').onclick=()=>{closeModals();saveBackup()};$('#ba-later').addEventListener('click',()=>{S.bkAsk=Date.now();save()});
+$('#bk-open').onclick=()=>{$('#bk-file').value='';$('#bk-file').click()};
+$('#bk-file').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(f)restoreFrom(await f.text())};
+// once a month, if you have 2+ games and the oldest is a week old, offer a backup when the app opens
+function backupNudge(){const gs=Object.values(S.games);if(gs.length<2||Date.now()-Math.min(...gs.map(g=>g.created||Date.now()))<7*DAY)return;
+ if(Date.now()-Math.max(S.bkAt||0,S.bkAsk||0)<BK_DAYS*DAY||$('.modal.on'))return;S.bkAsk=Date.now();save();openModal('bkask')}
 
 // ============ a round ============
 let game=null,raf=0;
@@ -462,20 +463,53 @@ const isSolo=(g=G())=>!connected()&&!theyPlayed(g);   // one rule for "playing a
 // and all of them switch to the oldest key still waiting. Games made before v8.3 have no key and keep their old channel.
 const newKey=()=>{const a=new Uint8Array(8);crypto.getRandomValues(a);return [...a].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('')};
 const gameTopic=g=>g&&g.code?topicFor(g.key?g.code+'|'+g.key:g.code):null,lobbyTopic=g=>topicFor('lobby|'+g.code);
-let lobby=null,lobbyT=null,offers={},taken=new Set(),lobbyReplay=true;
-function lobbyNeeded(g=G()){return !!(CONFIG.sync&&g&&g.code&&g.key&&!g.partnerDevice)}
-function lobbySend(type,g=G()){if(!lobbyT)return;fetch(SYNC_URL+lobbyT,{method:'POST',body:JSON.stringify({v:3,type,d:S.device,n:myName(g),key:g.key,at:g.keyAt||g.created})}).catch(()=>{})}
+// A paired phone stays in the lobby quietly, so a partner who comes back on a new phone can find the game again (see rejoin below).
+let lobby=null,lobbyT=null,offers={},taken=new Set(),lobbyReplay=true,lobbyPaired=false;
+const lobbyOpen=(g=G())=>!!(CONFIG.sync&&g&&g.code&&g.key);
+function lobbyNeeded(g=G()){return lobbyOpen(g)&&!g.partnerDevice}
+function lobbySend(type,g=G(),extra={}){if(!lobbyT||!g)return;fetch(SYNC_URL+lobbyT,{method:'POST',body:JSON.stringify(Object.assign({v:3,type,d:S.device,n:myName(g),key:g.key,at:g.keyAt||g.created,t:Date.now()},extra))}).catch(()=>{})}
 function lobbyStop(){if(lobby){lobby.close();lobby=null}lobbyT=null;offers={};taken=new Set()}
-function lobbyStart(){const g=G();if(!lobbyNeeded(g)){if(lobby&&g&&g.key&&g.partnerDevice&&lobbyT===lobbyTopic(g))lobbySend('paired',g);lobbyStop();return}
- const t=lobbyTopic(g);if(t===lobbyT&&lobby&&lobby.readyState!==2){lobbySend('offer',g);return}
- lobbyStop();lobbyT=t;lobbyReplay=true;
+function lobbyAnnounce(g=G()){if(!g)return;if(!g.partnerDevice)lobbySend('offer',g);else if(!lobbyPaired){lobbyPaired=true;lobbySend('paired',g)}}
+function lobbyStart(){const g=G();if(!lobbyOpen(g)){lobbyStop();return}
+ const t=lobbyTopic(g);if(t===lobbyT&&lobby&&lobby.readyState!==2){lobbyAnnounce(g);return}
+ lobbyStop();lobbyT=t;lobbyReplay=true;lobbyPaired=false;
  try{lobby=new EventSource(SYNC_URL+t+'/sse?since=12h');   // offers older than 12 hours are ignored
-  lobby.onmessage=e=>{try{const m=JSON.parse(JSON.parse(e.data).message);if(!m||m.v!==3||!m.key)return;
-   if(m.type==='paired')taken.add(m.key);else if(m.type==='offer'&&m.d!==S.device&&typeof m.at==='number')offers[m.d]=m;if(!lobbyReplay)lobbyPick()}catch(_){}};
-  lobby.onopen=()=>{setTimeout(()=>{lobbyReplay=false;lobbyPick();lobbySend('offer',G())},REPLAY)}}catch(e){lobby=null}}
-function lobbyPick(){const g=G();if(!lobbyNeeded(g))return;
+  lobby.onmessage=e=>{try{const m=JSON.parse(JSON.parse(e.data).message);if(!m||m.v!==3||!m.key||m.d===S.device)return;const g=G();
+   if(m.type==='paired')taken.add(m.key);
+   else if(m.type==='offer'&&typeof m.at==='number'){offers[m.d]=m;if(g&&g.partnerDevice&&m.d!==g.partnerDevice&&Date.now()-(m.t||0)<12*3600000)rejoinAsk(g,m)}
+   else if(m.type==='back'&&m.to===S.device&&g&&!g.partnerDevice&&!g.keyFixed){g.key=m.key;g.keyAt=m.at;g.keyFixed=true;g.expect=m.d;save();syncStart();return}
+   if(!lobbyReplay)lobbyPick()}catch(_){}};
+  lobby.onopen=()=>{setTimeout(()=>{lobbyReplay=false;lobbyPick();lobbyAnnounce(G())},REPLAY)}}catch(e){lobby=null}}
+function lobbyPick(){const g=G();if(!lobbyNeeded(g)||g.keyFixed)return;
  const mine={key:g.key,at:g.keyAt||g.created,d:S.device},best=Object.values(offers).filter(o=>!taken.has(o.key)).concat([mine]).sort((a,b)=>a.at-b.at||(a.d<b.d?-1:1))[0];
  if(best.key!==g.key){g.key=best.key;g.keyAt=best.at;save();syncStart()}}
+
+// ---- rejoin: your partner reinstalls or gets a new phone, types the same code word and name, and you let them back in ----
+// Your phone keeps the whole game, so it hands their rounds and Bragging Rights back to the new phone.
+const rejoinAsked=new Set();
+function rejoinAsk(g,m){const nm=clean(m.n);if(!nm||!g.partner||nm.toLowerCase()!==g.partner.toLowerCase())return;   // same name as your partner
+ if((m.st&&m.st.n>0)||taken.has(m.key)||rejoinAsked.has(m.d)||(g.noRejoin||[]).includes(m.d)||game)return;   // a brand-new game on their side, asked once
+ rejoinAsked.add(m.d);const was=g.id;
+ confirmBox(cap(nm)+' seems to be on a new phone. Let them back into this game?',()=>{if(G()&&G().id===was)rejoinAccept(G(),m.d)},'Let them in',()=>{const gg=S.games[was];if(gg){gg.noRejoin=(gg.noRejoin||[]).concat(m.d);save()}})}
+function rejoinAccept(g,dev){const oldK=pairKey(g);g.partnerDevice=dev;const newK=pairKey(g);
+ S.hist.forEach(e=>{if(e.k===oldK)e.k=newK});if(S.merge[oldK]){S.merge[newK]=S.merge[oldK];delete S.merge[oldK]}
+ g.rejoin={d:dev,sent:false};heard={};save();
+ if(g.key)lobbySend('back',g,{to:dev});else welcomeBack(g);
+ toast('Letting '+cap(g.partner)+' back in…');queueRender()}
+function welcomeBack(g){if(!g.rejoin||g.rejoin.sent)return;g.rejoin.sent=true;save();const se=sess(g),dev=g.rejoin.d;
+ const theirs=se.rounds.filter(r=>r.who==='them').map(r=>[r.rid,r.c,r.s,r.x,r.n,r.dur,r.deck,r.m||null,r.pts||0,r.st||0,r.net||0,r.adj||0,r.guessed||[]]);
+ for(let i=0;i===0||i<theirs.length;i+=2)send('back',{to:dev,sid:se.sid,prev:se.prev||null,rr:theirs.slice(i,i+2),first:i===0});
+ const hs=S.hist.filter(e=>e.k===pairKey(g));for(let i=0;i<hs.length;i+=8)send('hist',{h:hs.slice(i,i+8)});send('hi')}
+function welcomeIn(g,m){if(m.to!==S.device)return;
+ if(m.first){const se=sess(g);if(se.rounds.some(r=>r.who==='me'))return;   // a phone that has played its own rounds isn't new
+  if(g.partnerDevice!==m.d){se.rounds=se.rounds.filter(()=>false);g.player=null}
+  g.partnerDevice=m.d;if(m.p)g.player=other(m.p);if(se.sid!==m.sid&&!se.rounds.length){se.sid=m.sid;se.prev=m.prev}
+  seen=new Set(g.seen);toast('Welcome back! Your game with '+cap(m.n||partner())+' is restored.')}
+ if(g.partnerDevice!==m.d)return;const se=sess(g);
+ (m.rr||[]).forEach(r=>{if(roundKnown(g,r[0]))return;const rec={who:'me',rid:r[0],at:Date.now(),c:r[1],s:r[2],x:r[3],n:r[4],dur:r[5],deck:r[6],words:(r[12]||[]).map(w=>[w[0],'correct',w[1]])};
+  if(r[7])Object.assign(rec,{m:r[7],pts:r[8],st:r[9],net:r[10],adj:r[11]});se.rounds.push(rec)});
+ save();queueRender()}
+
 function syncStart(){if(!CONFIG.sync)return;const g=G(),t=gameTopic(g);lobbyStart();if(t===syncTopic){send('hi');return}
  syncStop();syncTopic=t;if(!t){renderSync();return}
  // fetch only what we haven't seen: since the last message id, or the last 10 minutes
@@ -483,14 +517,14 @@ function syncStart(){if(!CONFIG.sync)return;const g=G(),t=gameTopic(g);lobbyStar
  const since=g.lastMsg||'10m';replaying=true;replayBuf={};clearTimeout(replayTimer);
  try{es=new EventSource(SYNC_URL+t+'/sse?since='+encodeURIComponent(since));
   es.onmessage=e=>{try{const o=JSON.parse(e.data);if(o.id){const gg=G();if(gg)gg.lastMsg=o.id}const m=JSON.parse(o.message);
-   if(replaying){if(m&&m.d&&(!replayBuf[m.d]||replayBuf[m.d].at<m.at))replayBuf[m.d]=m;return}receive(m)}catch(_){}};
+   if(replaying&&!(m&&(m.type==='back'&&m.to===S.device||m.type==='hist'))){if(m&&m.d&&(!replayBuf[m.d]||replayBuf[m.d].at<m.at))replayBuf[m.d]=m;return}receive(m)/* a welcome-back and Bragging Rights records are never dropped in catch-up */}catch(_){}};
   es.onopen=()=>{clearTimeout(replayTimer);replayTimer=setTimeout(()=>{const buf=Object.values(replayBuf).sort((a,b)=>a.at-b.at),ended=new Set(buf.map(m=>m.st&&m.st.prev).filter(Boolean));
    // a phone still announcing a game that another phone has since ended is out of date: use only its name and settings
    buf.forEach(m=>{if(m.st&&ended.has(m.st.sid)&&m.type!=='over')m=Object.assign({},m,{st:{}});try{receive(m)}catch(_){}});replayBuf={};
    replaying=false;save();if(plive)paintSplash();queueRender()},REPLAY);send('hi');renderSync()};
   es.onerror=()=>renderSync()}catch(e){es=null}
  clearInterval(beat);beat=setInterval(()=>{if(document.visibilityState==='visible'){send('hi');if(lobbyNeeded())lobbyStart()}renderSync();renderTurn()},CONFIG.syncBeat);renderSync()}
-function syncStop(){if(es){es.close();es=null}if(!lobbyNeeded())lobbyStop();syncTopic=null;heard={};plive=null;hideSplash();clearInterval(beat)}
+function syncStop(){if(es){es.close();es=null}syncTopic=null;heard={};plive=null;hideSplash();clearInterval(beat)}
 const announce=()=>send('hi');
 function myState(){const g=G(),se=sess(g),mine=se.rounds.filter(r=>r.who==='me'),last=mine.slice(-1)[0];
  return{sid:se.sid,prev:se.prev||null,n:se.rounds.length,rs:mine.map(r=>r.m?[r.rid,r.c,r.s,r.x,r.n,r.dur,r.deck,r.m,r.pts,r.st,r.net,r.adj||0]:[r.rid,r.c,r.s,r.x,r.n,r.dur,r.deck]),fin:se.final?se.final.target:null,
@@ -528,7 +562,10 @@ const HANDLERS={
   if(game)game.endAfter=m;else endGame(m.reason,m.n||partner(),m.next)}};
 function receive(m){const g=G();if(!g||!m||m.v!==3||m.d===S.device||typeof m.at!=='number')return;
  // once players are set, this game only listens to its partner's phone (strangers can pick the same code word)
- if(g.partnerDevice&&m.d!==g.partnerDevice)return;
+ if(m.type==='back')welcomeIn(g,m);   // then carry on, so the rest of the message (name, player, game state) counts too
+ if(g.expect&&!g.partnerDevice&&m.d!==g.expect)return;   // let back in by one phone: wait for that one
+ if(g.partnerDevice&&m.d!==g.partnerDevice){if(m.type==='hi'&&(!replaying||age(m)<12*3600000))rejoinAsk(g,m);return}
+ if(g.rejoin&&g.rejoin.d===m.d&&!g.rejoin.sent)setTimeout(()=>welcomeBack(G()),0);
  const prev=heard[m.d];heard[m.d]={name:clean(m.n),player:m.p==='1'||m.p==='2'?m.p:null,at:m.at,seenAt:replaying?Date.now()-age(m):Date.now(),ver:m.ver};
  if(prev&&prev.at>m.at&&m.type==='hi'){heard[m.d]=prev;return}
  let changed=false;const theirs=heard[m.d].player;
@@ -823,7 +860,7 @@ function sendIds(g,now){if(!now&&Date.now()-lastIds<20000)return;lastIds=Date.no
 renderRules();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(screen==='mk')drawMaker()});
 startSetup();   // every visit starts on a blank Home with the defaults; pick a saved game or type its code word to continue
-syncStart();
+syncStart();setTimeout(backupNudge,1500);
 // the app closed mid-round last time: tell the partner's phone so its splash clears (the round doesn't count)
 if(S.liveRound){const lr=S.liveRound;S.liveRound=null;save();if(lr.game===S.current)setTimeout(()=>send('abort',{rid:lr.rid}),1500)}
 fetch('cards.json?v='+CONFIG.build,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
