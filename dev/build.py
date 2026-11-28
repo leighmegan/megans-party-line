@@ -6,7 +6,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); os.chdir(HERE)
 subprocess.run([sys.executable, "build_cards.py", "--write", "--quiet"], check=True)
 stamp = time.strftime("%Y%m%d-%H%M")
 def stamped(name): return open(os.path.join("src", name), encoding="utf-8").read().replace("__BUILD__", stamp)
-pwa = ('<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
+# ?v= on the manifest and icons makes Safari fetch fresh copies; it keeps old ones for a long time otherwise
+pwa = (f'<link rel="manifest" href="manifest.webmanifest?v={stamp}"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v={stamp}">'
        '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Party Line">')
 sw_reg = "try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window)navigator.serviceWorker.register('sw.js')}catch(e){}"
 FONTS = sorted(f for f in os.listdir("src/fonts") if f.endswith(".woff2"))
@@ -19,7 +20,7 @@ self.addEventListener('fetch',e=>{{const u=new URL(e.request.url);if(e.request.m
 """
 manifest = json.dumps({"name": "Party Line", "short_name": "Party Line", "start_url": "./", "scope": "./", "display": "standalone",
     "background_color": "#0D1226", "theme_color": "#0D1226",
-    "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}, indent=1)
+    "icons": [{"src": f"icon-192.png?v={stamp}", "sizes": "192x192", "type": "image/png"}, {"src": f"icon-512.png?v={stamp}", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": f"icon-maskable.png?v={stamp}", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}, indent=1)
 site = "dist/site"; os.makedirs(site, exist_ok=True)
 for name, text in {"index.html": stamped("index.html").replace("<!--PWA-->", pwa), "styles.css": stamped("styles.css"),
                    "app.js": stamped("app.js").replace("/*SW*/", sw_reg), "sw.js": sw, "manifest.webmanifest": manifest}.items():
