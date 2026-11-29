@@ -6,21 +6,22 @@ HERE = os.path.dirname(os.path.abspath(__file__)); os.chdir(HERE)
 subprocess.run([sys.executable, "build_cards.py", "--write", "--quiet"], check=True)
 stamp = time.strftime("%Y%m%d-%H%M")
 def stamped(name): return open(os.path.join("src", name), encoding="utf-8").read().replace("__BUILD__", stamp)
-# ?v= on the manifest and icons makes Safari fetch fresh copies; it keeps old ones for a long time otherwise
-pwa = (f'<link rel="manifest" href="manifest.webmanifest?v={stamp}"><link rel="apple-touch-icon" sizes="180x180" href="pl-icon-180.png?v={stamp}"><link rel="icon" type="image/png" sizes="192x192" href="pl-icon-192.png?v={stamp}">'
+# Home Screen icon and name: plain file names, no ?v= and no maskable entry, the setup iPhones handle most reliably.
+# To change the icon later, give the files a NEW name (pl-icon-*-v2.png); iPhones keep old icons under the old name.
+pwa = ('<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="pl-icon-180.png"><link rel="icon" type="image/png" sizes="192x192" href="pl-icon-192.png">'
        '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Party Line">')
 sw_reg = "try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window)navigator.serviceWorker.register('sw.js')}catch(e){}"
 FONTS = sorted(f for f in os.listdir("src/fonts") if f.endswith(".woff2"))
-cache = ["./", "./index.html", "./styles.css", "./app.js", "./cards.json", "./manifest.webmanifest", "./pl-icon-192.png", "./pl-icon-512.png", "./pl-icon-maskable.png", "./pl-icon-180.png"] + ["./fonts/" + f for f in FONTS]
+cache = ["./", "./index.html", "./styles.css", "./app.js", "./cards.json", "./manifest.webmanifest", "./pl-icon-180.png"] + ["./fonts/" + f for f in FONTS]
 sw = f"""const C='mt-{stamp}';
 self.addEventListener('install',e=>{{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll({json.dumps(cache)})))}});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+self.addEventListener('fetch',e=>{{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||/\\.(png|webmanifest)$/.test(u.pathname))return;
  e.respondWith(fetch(e.request).then(r=>{{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r}}).catch(()=>caches.match(e.request,{{ignoreSearch:true}}).then(r=>r||caches.match('./index.html'))))}});
 """
 manifest = json.dumps({"name": "Party Line", "short_name": "Party Line", "start_url": "./", "scope": "./", "display": "standalone",
     "background_color": "#0D1226", "theme_color": "#0D1226",
-    "icons": [{"src": f"pl-icon-192.png?v={stamp}", "sizes": "192x192", "type": "image/png"}, {"src": f"pl-icon-512.png?v={stamp}", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": f"pl-icon-maskable.png?v={stamp}", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}, indent=1)
+    "id": "./", "icons": [{"src": "pl-icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "pl-icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "pl-icon-512.png", "sizes": "512x512", "type": "image/png"}]}, indent=1)
 site = "dist/site"; os.makedirs(site, exist_ok=True)
 for name, text in {"index.html": stamped("index.html").replace("<!--PWA-->", pwa), "styles.css": stamped("styles.css"),
                    "app.js": stamped("app.js").replace("/*SW*/", sw_reg), "sw.js": sw, "manifest.webmanifest": manifest}.items():
